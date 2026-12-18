@@ -91,28 +91,30 @@ class QuillAdminField implements FieldInterface
      * Resolves the EasyAdmin method registering the "quill-admin" entry, depending on
      * the asset toolchain used by the application.
      *
-     * Symfony Reprise wins over AssetMapper and Webpack Encore: an application
-     * bundling its assets with Vite or Rsbuild (Reprise) does not serve them
-     * through the AssetMapper.
+     * Priority: AssetMapper wins over Symfony Reprise, which wins over Webpack Encore.
+     * Throws a LogicException when none of the three toolchains is installed.
      *
      * Parameters are meant for tests, leave them to null to auto-detect.
      */
-    public static function resolveAssetsMode(?bool $repriseInstalled = null, ?bool $assetMapperInstalled = null, ?bool $easyAdminSupportsReprise = null): string
+    public static function resolveAssetsMode(?bool $repriseInstalled = null, ?bool $assetMapperInstalled = null, ?bool $webpackEncoreInstalled = null): string
     {
-        $repriseInstalled ??= class_exists('Symfony\Reprise\RepriseBundle');
         $assetMapperInstalled ??= interface_exists(AssetMapperInterface::class);
-        // EasyAdmin < 5.3 knows nothing about Reprise assets
-        $easyAdminSupportsReprise ??= method_exists(self::class, 'addRepriseEntries');
-
-        if ($repriseInstalled && $easyAdminSupportsReprise) {
-            return self::ASSETS_MODE_REPRISE;
-        }
+        $repriseInstalled ??= class_exists('Symfony\Reprise\RepriseBundle');
+        $webpackEncoreInstalled ??= class_exists('Symfony\WebpackEncoreBundle\Twig\EntryFilesTwigExtension');
 
         if ($assetMapperInstalled) {
             return self::ASSETS_MODE_ASSET_MAPPER;
         }
 
-        return self::ASSETS_MODE_WEBPACK_ENCORE;
+        if ($repriseInstalled) {
+            return self::ASSETS_MODE_REPRISE;
+        }
+
+        if ($webpackEncoreInstalled) {
+            return self::ASSETS_MODE_WEBPACK_ENCORE;
+        }
+
+        throw new LogicException('No supported asset toolchain detected: install symfony/asset-mapper, symfony/reprise or symfony/webpack-encore-bundle, or disable the automatic registration with withAssetsMode(QuillAdminField::ASSETS_MODE_NONE).');
     }
 
     private function resolveConfiguredAssetsMode(): string
@@ -137,8 +139,22 @@ class QuillAdminField implements FieldInterface
 
     private static function assetsMethodFor(string $mode): string
     {
-        if (self::ASSETS_MODE_REPRISE === $mode && !method_exists(self::class, 'addRepriseEntries')) {
-            throw new LogicException('The "reprise" assets mode requires EasyAdmin >= 5.3, which provides addRepriseEntries().');
+        if (self::ASSETS_MODE_REPRISE === $mode) {
+            if (!method_exists(self::class, 'addRepriseEntries')) {
+                throw new LogicException('The "reprise" assets mode requires EasyAdmin >= 5.3, which provides addRepriseEntries().');
+            }
+
+            if (!class_exists('Symfony\Reprise\RepriseBundle')) {
+                throw new LogicException('The "reprise" assets mode requires symfony/reprise to be installed.');
+            }
+        }
+
+        if (self::ASSETS_MODE_ASSET_MAPPER === $mode && !interface_exists(AssetMapperInterface::class)) {
+            throw new LogicException('The "asset_mapper" assets mode requires symfony/asset-mapper to be installed.');
+        }
+
+        if (self::ASSETS_MODE_WEBPACK_ENCORE === $mode && !class_exists('Symfony\WebpackEncoreBundle\Twig\EntryFilesTwigExtension')) {
+            throw new LogicException('The "webpack_encore" assets mode requires symfony/webpack-encore-bundle to be installed.');
         }
 
         return match ($mode) {

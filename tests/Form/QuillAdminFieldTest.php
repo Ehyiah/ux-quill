@@ -18,45 +18,51 @@ final class QuillAdminFieldTest extends TestCase
      *
      * @dataProvider provideAssetsModes
      */
-    public function testResolveAssetsMode(bool $repriseInstalled, bool $assetMapperInstalled, bool $easyAdminSupportsReprise, string $expected): void
+    public function testResolveAssetsMode(bool $repriseInstalled, bool $assetMapperInstalled, bool $webpackEncoreInstalled, string $expected): void
     {
         $this->assertSame(
             $expected,
-            QuillAdminField::resolveAssetsMode($repriseInstalled, $assetMapperInstalled, $easyAdminSupportsReprise)
+            QuillAdminField::resolveAssetsMode($repriseInstalled, $assetMapperInstalled, $webpackEncoreInstalled)
         );
     }
 
     public static function provideAssetsModes(): Generator
     {
+        yield 'asset mapper only' => [
+            false, true, false,
+            QuillAdminField::ASSETS_MODE_ASSET_MAPPER,
+        ];
+
+        yield 'asset mapper wins over reprise and webpack encore' => [
+            true, true, true,
+            QuillAdminField::ASSETS_MODE_ASSET_MAPPER,
+        ];
+
         yield 'reprise only' => [
+            true, false, false,
+            QuillAdminField::ASSETS_MODE_REPRISE,
+        ];
+
+        yield 'reprise wins over webpack encore' => [
             true, false, true,
             QuillAdminField::ASSETS_MODE_REPRISE,
-        ];
-
-        yield 'reprise wins over asset mapper' => [
-            true, true, true,
-            QuillAdminField::ASSETS_MODE_REPRISE,
-        ];
-
-        yield 'asset mapper only' => [
-            false, true, true,
-            QuillAdminField::ASSETS_MODE_ASSET_MAPPER,
         ];
 
         yield 'webpack encore only' => [
             false, false, true,
             QuillAdminField::ASSETS_MODE_WEBPACK_ENCORE,
         ];
+    }
 
-        yield 'reprise installed but EasyAdmin too old' => [
-            true, false, false,
-            QuillAdminField::ASSETS_MODE_WEBPACK_ENCORE,
-        ];
+    /**
+     * @covers ::resolveAssetsMode
+     */
+    public function testResolveAssetsModeThrowsWhenNoToolchainIsInstalled(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('No supported asset toolchain detected');
 
-        yield 'reprise installed but EasyAdmin too old, asset mapper available' => [
-            true, true, false,
-            QuillAdminField::ASSETS_MODE_ASSET_MAPPER,
-        ];
+        QuillAdminField::resolveAssetsMode(false, false, false);
     }
 
     /**
@@ -176,6 +182,26 @@ final class QuillAdminFieldTest extends TestCase
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('requires EasyAdmin >= 5.3');
+
+        $field->getAsDto();
+    }
+
+    /**
+     * @covers ::withAssetsMode
+     * @covers ::assetsMethodFor
+     */
+    public function testTheWebpackEncoreAssetsModeRequiresWebpackEncore(): void
+    {
+        if (class_exists('Symfony\WebpackEncoreBundle\Twig\EntryFilesTwigExtension')) {
+            $this->markTestSkipped('Webpack Encore is installed in the bundle test environment.');
+        }
+
+        $field = QuillAdminField::new('quill')
+            ->withAssetsMode(QuillAdminField::ASSETS_MODE_WEBPACK_ENCORE)
+        ;
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('requires symfony/webpack-encore-bundle');
 
         $field->getAsDto();
     }

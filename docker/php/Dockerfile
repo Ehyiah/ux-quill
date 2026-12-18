@@ -1,4 +1,4 @@
-FROM php:8.1.0
+FROM php:8.1-bookworm
 
 MAINTAINER Matthieu Gostiaux<rei_eva@hotmail.com>
 

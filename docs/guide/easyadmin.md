@@ -13,18 +13,19 @@ Otherwise: create a quill-admin.js inside the assets directory
 import './bootstrap';
 ```
 
-2. See [AssetMapper](#when-using-assetmapper), [Webpack](#when-using-webpack) or [Reprise](#when-using-symfony-reprise-vite--rsbuild)
+2. See [AssetMapper](#when-using-assetmapper), [Webpack](#when-using-webpack) or [Reprise](#when-using-symfony-reprise-vite-rsbuild)
 
 The built-in `QuillAdminField` detects your toolchain and registers the `quill-admin`
-entry accordingly (Symfony Reprise wins over AssetMapper and Webpack Encore).
-Reprise support requires EasyAdmin >= 5.3.
+entry accordingly (in order: AssetMapper, then Symfony Reprise, then Webpack Encore).
+Reprise support requires EasyAdmin >= 5.3. If none of the three toolchains is installed,
+a `LogicException` is thrown; install one of them or use `withAssetsMode(ASSETS_MODE_NONE)`.
 
-If both AssetMapper and Symfony Reprise or webpack encore are installed (for example while migrating)
-and you want to keep AssetMapper, force the toolchain on the field:
+If several toolchains are installed (for example AssetMapper still present while migrating
+to Reprise) and you want to force another one, override it on the field:
 
 ```php
 QuillAdminField::new('content')
-    ->withAssetsMode(QuillAdminField::ASSETS_MODE_ASSET_MAPPER)
+    ->withAssetsMode(QuillAdminField::ASSETS_MODE_REPRISE)
 ```
 
 Use `QuillAdminField::ASSETS_MODE_NONE` to disable the automatic registration
