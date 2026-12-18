@@ -8,10 +8,7 @@ use Ehyiah\QuillJsBundle\Service\AiAssistantPromptBuilder;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[AsController]
 class AiAssistantController
 {
     private const FEATURES = ['rewrite', 'translate', 'grammar', 'generate', 'summarize', 'synonym'];
@@ -23,7 +20,6 @@ class AiAssistantController
     ) {
     }
 
-    #[Route('/_ux/quill/ai-assistant', name: 'ux_quill_ai_assistant', methods: ['POST'])]
     public function __invoke(Request $request): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);

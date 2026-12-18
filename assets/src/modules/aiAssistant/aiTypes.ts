@@ -388,6 +388,8 @@ export interface AiOptions {
   model?: string;
   debug?: boolean;
   temperature?: number;
+  /** Backend proxy URL for the `api` provider (base path included by PHP). */
+  endpoint?: string;
   ui_language?: UiLanguage;
   labels?: Partial<AiLabels>;
   translate?: {

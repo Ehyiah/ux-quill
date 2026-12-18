@@ -10,6 +10,27 @@ use InvalidArgumentException;
 final class AiAssistantPromptBuilder
 {
     /**
+     * Language codes are sent by the frontend; prompts need human-readable
+     * names (a model understands "French" better than "fr").
+     */
+    private const LANGUAGE_NAMES = [
+        'fr' => 'French',
+        'en' => 'English',
+        'es' => 'Spanish',
+        'de' => 'German',
+        'it' => 'Italian',
+        'pt' => 'Portuguese',
+        'nl' => 'Dutch',
+        'pl' => 'Polish',
+        'ru' => 'Russian',
+        'zh' => 'Chinese',
+        'ja' => 'Japanese',
+        'ko' => 'Korean',
+        'ar' => 'Arabic',
+        'hi' => 'Hindi',
+    ];
+
+    /**
      * @param array<string, mixed> $payload
      *
      * @return array<int, array{role: string, content: string}>
@@ -34,11 +55,12 @@ final class AiAssistantPromptBuilder
      */
     private function buildTranslateMessages(string $text, array $payload): array
     {
-        $targetLang = $payload['targetLang'] ?? 'en';
+        $targetLang = is_string($payload['targetLang'] ?? null) ? $payload['targetLang'] : 'en';
+        $targetName = self::LANGUAGE_NAMES[$targetLang] ?? $targetLang;
 
         return [
             ['role' => 'system', 'content' => 'You are a professional translator. Translate the user\'s text accurately. Respond with ONLY the translation, no explanations or notes.'],
-            ['role' => 'user', 'content' => sprintf("Translate the following text to %s. Detect the source language automatically:\n%s", $targetLang, $text)],
+            ['role' => 'user', 'content' => sprintf("Translate the following text to %s. Detect the source language automatically:\n%s", $targetName, $text)],
         ];
     }
 

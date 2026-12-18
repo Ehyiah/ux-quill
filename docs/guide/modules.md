@@ -44,10 +44,10 @@ Example of how to use modules:
 | **DragAndDropModule** | YES | Enable internal drag and drop of elements like images and videos inside the editor. | dragAndDrop | array | [] | [] |
 | **LinkAttributesModule** | YES | Add support for `target` and `rel` attributes on links. | linkAttributes | array | [] | [] |
 | **FullScreenModule** | NO | Add a FullScreen button to the toolbar [site](https://github.com/qvarts/quill-toggle-fullscreen-button) | toggleFullscreen | array | `buttonTitle`, `buttonHTML` check https://github.com/qvarts/quill-toggle-fullscreen-button?tab=readme-ov-file#api | see ``Ehyiah\QuillJsBundle\DTO\Modules\FullScreenModule`` |
-| **HtmlEditModule** | NO | The HtmlEditModule allow to edit the raw html. This module is now bundled directly into this package (replaces the external `quill-html-edit-button`). | htmlEditButton | array | see class | see ``Ehyiah\QuillJsBundle\DTO\Modules\htmlEditButton`` | There is currently a conflict with tableField. Don't use both of them at the same time as the table inserted via the htmlEdit module will not be displayed |
+| **HtmlEditModule** | NO | The HtmlEditModule allow to edit the raw html. This module is now bundled directly into this package (replaces the external `quill-html-edit-button`). There is currently a conflict with tableField: don't use both at the same time, as the table inserted via the htmlEdit module will not be displayed. | htmlEditButton | array | see class | see ``Ehyiah\QuillJsBundle\DTO\Modules\htmlEditButton`` |
 | **ReadTimeModule** | NO | The ReadTimeModule add an indication on how many minutes it will take to a person to read what your write inside the WYSIWYG editor | readingTime | array | ``wpm``, ``label``, ``suffix``, ``readTimeOk``, ``readTimeMedium``, ``target`` | ['wpm' => '200', 'label' => 'Reading time: ', 'suffix' => ' min read', 'readTimeOk' => '2', 'readTimeMedium' => '5'] |
 | **STTModule** | NO | The Speech-to-Text module enables voice dictation using the Web Speech API. Allows users to dictate text directly into the editor with real-time audio visualization | speechToText | array | ``language``, ``continuous``, ``visualizer``, ``waveformColor``, ``histogramColor``, ``debug``, ``buttonTitleStart``, ``buttonTitleStop``, ``titleInactive``, ``titleStarting``, ``titleActive`` | see ``Ehyiah\QuillJsBundle\DTO\Modules\STTModule`` |
-| **AiAssistantModule** | NO | AI-powered writing assistant — reformulation, traduction, correction grammaticale, génération de contenu, résumé, analyse sémantique et sommaire automatique. Supporte un provider API (recommandé, via backend proxy) ou un provider local (transformers.js, dormant). ([Guide complet](/guide/modules/ai-assistant)) | aiAssistant | array | ``provider``, ``features``, ``models``, ``translate``, ``toc`` | — |
+| **AiAssistantModule** | NO | AI-powered writing assistant — reformulation, translation, grammar correction, content generation, summarization, automatic table of contents and synonym suggestions. Supports three providers: `api` (recommended, backend proxy), `wllama` (local GGUF) and `transformers` (local ONNX, dev/testing only). ([Full guide](/guide/modules/ai-assistant)) | aiAssistant | array | ``provider``, ``features``, ``model``, ``temperature``, ``debug``, ``endpoint``, ``keyboardShortcut``, ``ui_language``, ``labels``, ``translate``, ``toc``, ``synonym`` | see ``Ehyiah\QuillJsBundle\DTO\Modules\AiAssistantModule`` |
 
 ## ReadTimeModule
 
@@ -349,12 +349,12 @@ public function buildForm(FormBuilderInterface $builder, array $options)
 
 ## AiAssistantModule
 
-The AiAssistantModule adds an AI-powered writing assistant to the editor. It provides six features — reformulation, translation, grammar correction, content generation, summarization, and automatic table of contents.
+The AiAssistantModule adds an AI-powered writing assistant to the editor. It provides seven features — reformulation, translation, grammar correction, content generation, summarization, automatic table of contents, and synonym suggestions.
 
 The module supports three providers:
-- **`api`** (recommended) — routes AI requests through a backend PHP controller that calls an OpenAI-compatible API. Configure via environment variables (`QUILL_AI_API_URL`, `QUILL_AI_API_KEY`, etc.). API keys stay server-side.
+- **`api`** (recommended) — routes AI requests through a backend PHP controller that calls an OpenAI-compatible API. Configure via environment variables (`QUILL_AI_API_URL`, `QUILL_AI_API_KEY`, etc.). API keys stay server-side. Requires `symfony/http-client`.
 - **`wllama`** — runs GGUF models entirely in-browser via `@wllama/wllama` (llama.cpp WASM). No API key needed.
-- **`transformers`** (dormant) — runs models entirely in-browser via `@huggingface/transformers`. No API key needed, but models are large (60–350 MB) with limited quality.
+- **`transformers`** — runs models entirely in-browser via `@huggingface/transformers`. No API key needed, but models are large (~800 MB each, ~1 GB for all features) with limited quality; intended for development and testing.
 
 When enabled, a star icon (<svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>) appears in the toolbar. Clicking it opens a dropdown menu listing the enabled features. You can also open this menu with the default keyboard shortcut `Ctrl + Space` (configurable, see [AiAssistantModule](/guide/modules/ai-assistant)).
 
@@ -376,12 +376,13 @@ $builder->add('content', QuillType::class, [
 
 | Feature key | Tooltip label | Description |
 | :--- | :--- | :--- |
-| `'rewrite'` | Reformuler | Rewrite selected text (formal, casual, concise, expanded) |
-| `'translate'` | Traduire | Translate selected text (14 languages) |
-| `'grammar'` | Corriger la grammaire | Automatic grammar and spelling correction |
-| `'generate'` | Générer du contenu | Generate content from a prompt with streaming |
-| `'summarize'` | Résumer | Summarize text as a paragraph or bullet points |
-| `'toc'` | Générer le sommaire | Auto table of contents from headings (h1‑h6) |
+| `'rewrite'` | Reformulate | Rewrite selected text (formal, casual, concise, expanded) |
+| `'translate'` | Translate | Translate selected text (14 languages) |
+| `'grammar'` | Correct grammar | Grammar and spelling correction, reviewed before applying |
+| `'generate'` | Generate content | Generate content from a prompt (reviewed before insertion) |
+| `'summarize'` | Summarize | Summarize text as a paragraph or bullet points |
+| `'toc'` | Generate TOC | Auto table of contents from headings (h1‑h6) |
+| `'synonym'` | Find synonym | Synonym suggestions for the selected word |
 
 For detailed documentation of each feature, see the [AiAssistantModule](/guide/modules/ai-assistant) page.
 
@@ -398,5 +399,5 @@ For other modules, you will need to extend Quill controller (see below) to use t
 
 | modules | description | name | options type | options | default options |
 | :---: | :--- | :---: | :---: | :---: | :---: |
-| **KeyboardModule** | The Keyboard module enables custom behavior for keyboard events in particular contexts [site](https://quilljs.com/docs/modules/keyboard) | keyboard | array | [see next documentation section](#extend-quill-stimulus-controller) | - |
-| **ClipboardModule** | The Clipboard handles copy, cut and paste between Quill and external applications [site](https://quilljs.com/docs/modules/clipboard) | clipboard | array | [see next documentation section](#extend-quill-stimulus-controller) | - |
+| **KeyboardModule** | The Keyboard module enables custom behavior for keyboard events in particular contexts [site](https://quilljs.com/docs/modules/keyboard) | keyboard | array | [see documentation](/guide/advanced/extend-stimulus-controller) | - |
+| **ClipboardModule** | The Clipboard handles copy, cut and paste between Quill and external applications [site](https://quilljs.com/docs/modules/clipboard) | clipboard | array | [see documentation](/guide/advanced/extend-stimulus-controller) | - |

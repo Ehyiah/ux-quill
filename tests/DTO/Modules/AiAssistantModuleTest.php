@@ -109,6 +109,44 @@ final class AiAssistantModuleTest extends TestCase
     }
 
     /**
+     * @covers ::withEndpoint
+     */
+    public function testWithEndpointReturnsACopyWithoutMutatingTheOriginal(): void
+    {
+        $module = new AiAssistantModule(options: ['provider' => 'api']);
+
+        $resolved = $module->withEndpoint('/app/_ux/quill/ai-assistant');
+
+        $this->assertNotSame($module, $resolved);
+        $this->assertArrayNotHasKey(AiAssistantModule::ENDPOINT_OPTION, $module->options);
+        $this->assertSame('/app/_ux/quill/ai-assistant', $resolved->options[AiAssistantModule::ENDPOINT_OPTION]);
+        $this->assertSame(AiAssistantModule::NAME, $resolved->name);
+    }
+
+    /**
+     * @covers ::__construct
+     */
+    public function testEndpointOptionIsAccepted(): void
+    {
+        $module = new AiAssistantModule(options: [
+            AiAssistantModule::ENDPOINT_OPTION => '/custom/ai',
+        ]);
+
+        $this->assertSame('/custom/ai', $module->options[AiAssistantModule::ENDPOINT_OPTION]);
+    }
+
+    /**
+     * @covers ::__construct
+     */
+    public function testEmptyEndpointThrows(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('AiAssistantModule endpoint must be a non-empty string.');
+
+        new AiAssistantModule(options: ['endpoint' => '  ']);
+    }
+
+    /**
      * @covers ::__construct
      */
     public function testInvalidKeyboardShortcutThrows(): void

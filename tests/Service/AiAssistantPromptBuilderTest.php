@@ -28,11 +28,14 @@ final class AiAssistantPromptBuilderTest extends TestCase
         self::assertSame('system', $messages[0]['role']);
         self::assertStringContainsString('professional translator', $messages[0]['content']);
         self::assertSame('user', $messages[1]['role']);
-        self::assertStringContainsString('Translate the following text to fr.', $messages[1]['content']);
+        self::assertStringContainsString('Translate the following text to French.', $messages[1]['content']);
         self::assertStringContainsString('Bonjour', $messages[1]['content']);
 
         $default = $this->builder->build('translate', 'Hello', []);
-        self::assertStringContainsString('Translate the following text to en.', $default[1]['content']);
+        self::assertStringContainsString('Translate the following text to English.', $default[1]['content']);
+
+        $unknown = $this->builder->build('translate', 'Hello', ['targetLang' => 'xx']);
+        self::assertStringContainsString('Translate the following text to xx.', $unknown[1]['content']);
     }
 
     /**

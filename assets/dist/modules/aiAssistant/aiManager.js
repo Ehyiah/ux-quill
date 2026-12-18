@@ -18,7 +18,8 @@ export class AiManager {
     switch (options.provider) {
       case 'api':
         this.provider = new ApiProvider({
-          debug: options.debug
+          debug: options.debug,
+          endpoint: options.endpoint
         });
         break;
       case 'wllama':

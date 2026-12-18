@@ -5,6 +5,7 @@ const API_ENDPOINT = '/_ux/quill/ai-assistant';
 
 interface ApiProviderOptions {
   debug?: boolean;
+  endpoint?: string;
 }
 
 export class ApiProvider extends BaseAiProvider {
@@ -13,10 +14,12 @@ export class ApiProvider extends BaseAiProvider {
   readonly supportedFeatures: AiFeature[] = ['rewrite', 'translate', 'grammar', 'generate', 'summarize', 'toc', 'synonym'];
 
   private options: ApiProviderOptions;
+  private endpoint: string;
 
   constructor(options: ApiProviderOptions = {}) {
     super();
     this.options = options;
+    this.endpoint = options.endpoint || API_ENDPOINT;
   }
 
   isAvailable(): boolean {
@@ -36,7 +39,7 @@ export class ApiProvider extends BaseAiProvider {
 
     const start = performance.now();
 
-    const response = await fetch(API_ENDPOINT, {
+    const response = await fetch(this.endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

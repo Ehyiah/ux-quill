@@ -39,6 +39,18 @@ describe('normalizeAiAssistantOptions', () => {
     });
   });
 
+  it('forwards the endpoint injected by QuillType and ignores invalid values', () => {
+    const normalized = normalizeAiAssistantOptions({
+      provider: 'api',
+      features: ['rewrite'],
+      endpoint: '/app/_ux/quill/ai-assistant',
+    });
+    expect(normalized?.aiOptions.endpoint).toBe('/app/_ux/quill/ai-assistant');
+
+    expect(normalizeAiAssistantOptions({ features: ['rewrite'], endpoint: '' })?.aiOptions.endpoint).toBeUndefined();
+    expect(normalizeAiAssistantOptions({ features: ['rewrite'], endpoint: 42 })?.aiOptions.endpoint).toBeUndefined();
+  });
+
   it('disables the module when there are no supported features', () => {
     expect(normalizeAiAssistantOptions({ features: [] })).toBeNull();
     expect(normalizeAiAssistantOptions({ features: ['unknown'] })).toBeNull();

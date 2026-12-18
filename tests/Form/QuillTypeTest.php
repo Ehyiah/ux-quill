@@ -10,6 +10,7 @@ use Ehyiah\QuillJsBundle\DTO\Fields\InlineField\FormulaField;
 use Ehyiah\QuillJsBundle\DTO\Fields\InlineField\ImageField;
 use Ehyiah\QuillJsBundle\DTO\Fields\InlineField\ItalicField;
 use Ehyiah\QuillJsBundle\DTO\Fields\InlineField\UnderlineField;
+use Ehyiah\QuillJsBundle\DTO\Modules\AiAssistantModule;
 use Ehyiah\QuillJsBundle\DTO\Modules\EmojiModule;
 use Ehyiah\QuillJsBundle\DTO\Modules\ImageSelectionModule;
 use Ehyiah\QuillJsBundle\DTO\Modules\NodeMoverModule;
@@ -20,6 +21,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -166,6 +169,82 @@ final class QuillTypeTest extends TestCase
         $this->assertTrue($resolver->hasDefault('quill_options'));
         $this->assertTrue($resolver->hasDefault('quill_extra_options'));
         $this->assertTrue($resolver->hasDefault('modules'));
+    }
+
+    /**
+     * @covers ::buildView
+     */
+    public function testBuildViewInjectsAiAssistantEndpointFromRequestBasePath(): void
+    {
+        $request = $this->createMock(Request::class);
+        $request->method('getBasePath')->willReturn('/app');
+
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+
+        $quillType = new QuillType($this->configBuilder, $requestStack);
+        $quillType->buildView($this->formView, $this->form, [
+            'quill_options' => [['bold', 'italic']],
+            'quill_extra_options' => [],
+            'modules' => [new AiAssistantModule()],
+        ]);
+
+        $aiOptions = $this->findAiAssistantOptions($this->formView->vars['attr']['quill_modules_options']);
+        $this->assertSame('/app/_ux/quill/ai-assistant', $aiOptions['endpoint']);
+    }
+
+    /**
+     * @covers ::buildView
+     */
+    public function testBuildViewFallsBackToTheRootRelativeEndpointWithoutRequest(): void
+    {
+        $this->quillType->buildView($this->formView, $this->form, [
+            'quill_options' => [['bold', 'italic']],
+            'quill_extra_options' => [],
+            'modules' => [new AiAssistantModule()],
+        ]);
+
+        $aiOptions = $this->findAiAssistantOptions($this->formView->vars['attr']['quill_modules_options']);
+        $this->assertSame(AiAssistantModule::DEFAULT_ENDPOINT, $aiOptions['endpoint']);
+    }
+
+    /**
+     * @covers ::buildView
+     */
+    public function testBuildViewKeepsAnExplicitAiAssistantEndpoint(): void
+    {
+        $request = $this->createMock(Request::class);
+        $request->method('getBasePath')->willReturn('/app');
+
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+
+        $quillType = new QuillType($this->configBuilder, $requestStack);
+        $quillType->buildView($this->formView, $this->form, [
+            'quill_options' => [['bold', 'italic']],
+            'quill_extra_options' => [],
+            'modules' => [new AiAssistantModule(options: ['endpoint' => '/custom/ai'])],
+        ]);
+
+        $aiOptions = $this->findAiAssistantOptions($this->formView->vars['attr']['quill_modules_options']);
+        $this->assertSame('/custom/ai', $aiOptions['endpoint']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function findAiAssistantOptions(string $encodedModules): array
+    {
+        $modules = json_decode($encodedModules, true);
+        $this->assertIsArray($modules);
+
+        foreach ($modules as $module) {
+            if (AiAssistantModule::NAME === ($module['name'] ?? null)) {
+                return $module['options'];
+            }
+        }
+
+        $this->fail('The aiAssistant module was not serialized.');
     }
 
     /**

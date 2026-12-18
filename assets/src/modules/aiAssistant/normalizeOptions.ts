@@ -58,6 +58,9 @@ export function normalizeAiAssistantOptions(raw: Record<string, unknown>): Norma
   if (typeof raw.model === 'string' && raw.model.length > 0) {
     aiOptions.model = raw.model;
   }
+  if (typeof raw.endpoint === 'string' && raw.endpoint.trim().length > 0) {
+    aiOptions.endpoint = raw.endpoint;
+  }
   if (typeof raw.temperature === 'number' && Number.isFinite(raw.temperature)) {
     aiOptions.temperature = raw.temperature;
   }

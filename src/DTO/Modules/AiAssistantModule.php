@@ -22,6 +22,13 @@ final class AiAssistantModule implements ModuleInterface
     public const UI_LANGUAGE_OPTION = 'ui_language';
     public const LABELS_OPTION = 'labels';
     public const KEYBOARD_SHORTCUT_OPTION = 'keyboardShortcut';
+    public const ENDPOINT_OPTION = 'endpoint';
+
+    /**
+     * Root-relative path of the backend proxy. QuillType prefixes it with the
+     * current request base path so sub-directory deployments work out of the box.
+     */
+    public const DEFAULT_ENDPOINT = '/_ux/quill/ai-assistant';
 
     private const ALLOWED_PROVIDERS = ['transformers', 'api', 'wllama'];
     private const ALLOWED_LANGUAGES = ['en', 'fr', 'de', 'es'];
@@ -75,6 +82,11 @@ final class AiAssistantModule implements ModuleInterface
             throw new InvalidArgumentException('AiAssistantModule model must be a non-empty string.');
         }
 
+        $endpoint = $merged[self::ENDPOINT_OPTION] ?? null;
+        if (null !== $endpoint && (!is_string($endpoint) || '' === trim($endpoint))) {
+            throw new InvalidArgumentException('AiAssistantModule endpoint must be a non-empty string.');
+        }
+
         $uiLanguage = $merged[self::UI_LANGUAGE_OPTION] ?? null;
         if (null !== $uiLanguage && !in_array($uiLanguage, self::ALLOWED_LANGUAGES, true)) {
             throw new InvalidArgumentException(sprintf('AiAssistantModule ui_language must be one of: %s. Got "%s".', implode(', ', self::ALLOWED_LANGUAGES), $uiLanguage));
@@ -101,6 +113,18 @@ final class AiAssistantModule implements ModuleInterface
         $this->rejectSensitiveKeys($merged);
 
         $this->options = $merged;
+    }
+
+    /**
+     * Returns a copy of the module with the backend endpoint resolved for the
+     * current request (the original DTO is left untouched).
+     */
+    public function withEndpoint(string $endpoint): self
+    {
+        $clone = clone $this;
+        $clone->options[self::ENDPOINT_OPTION] = $endpoint;
+
+        return $clone;
     }
 
     /**

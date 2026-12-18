@@ -9,7 +9,7 @@ It provides seven features: reformulation, translation, grammar correction, cont
 
 1. Choose a provider (see [Choose a provider](#choose-a-provider))
 2. Configure the module with it (see [Module configuration](#module-configuration))
-3. Configure the choosen provider
+3. Configure the chosen provider
 
 # Choose a provider
 
@@ -17,9 +17,9 @@ The module currently supports three types of providers:
 
 | Provider | Type | Description |
 | :--- | :--- | :--- |
-| **`api`** (recommended) | Backend proxy | Routes all AI requests through a PHP controller (`/_ux/quill/ai-assistant`) which calls an OpenAI-compatible API. API keys stay server-side (environment variables). |
+| **`api`** (recommended) | Backend proxy | Routes AI requests through a PHP controller (`/_ux/quill/ai-assistant`) which calls an OpenAI-compatible API. API keys stay server-side (environment variables). |
 | **`wllama`** | Local browser (GGUF) | Runs models entirely in-browser via `@wllama/wllama` (llama.cpp WASM). Supports 160K+ GGUF models from HuggingFace. No API key needed. Default model: `Qwen/Qwen2.5-0.5B-Instruct-GGUF` (~350 MB Q4). |
-| **`transformers`** | Local browser (ONNX) | Runs models entirely in-browser via `@huggingface/transformers` (ONNX runtime). Models are large (60–350 MB each) and quality of responses is very limited. No API key needed. |
+| **`transformers`** | Local browser (ONNX) | Runs models entirely in-browser via `@huggingface/transformers` (ONNX runtime). Models are large (~800 MB each, ~1 GB for all features) and quality of responses is very limited. No API key needed. |
 
 ::: info
 The recommended provider is `api`, so you can have the better responses possible and call any LLM (chatGPT, claude, gemini or self-hosted)
@@ -63,6 +63,8 @@ $builder->add('content', QuillType::class, [
 | **features** | `array` | List of enabled features. See the full list below. | `['rewrite', 'translate', 'grammar', 'generate', 'summarize', 'toc', 'synonym']` |
 | **model** | `string` | Global model override for local providers (`wllama`: `REPO/FILE.gguf`, `transformers`: HF ONNX id) — single model shared by all features | — |
 | **temperature** | `float` | Local provider generation temperature. The API provider uses `QUILL_AI_TEMPERATURE`. | `0.7` |
+| **debug** | `bool` | Logs every request/response (and wllama internals) to the browser console. Useful while setting up a provider; keep it off in production. | `false` |
+| **endpoint** | `string` | Backend proxy URL used by the `api` provider. Filled automatically with the current request base path (`/sub-dir/_ux/quill/ai-assistant`); only override it if you mount the route elsewhere. | `'/_ux/quill/ai-assistant'` |
 | **keyboardShortcut** | `array\|false` | Shortcut to open the AI menu from the editor. `false` disables it. | `['key' => 'Space', 'ctrlKey' => true]` |
 | **ui_language** | `string` | UI language for all labels and buttons: `'en'`, `'fr'`, `'de'`, or `'es'` | `'en'` |
 | **labels** | `array` | Per-label overrides (see [Custom labels](#custom-labels)) | `[]` |
@@ -111,13 +113,27 @@ When the [InlineToolbarModule](/guide/modules/inline-toolbar) is also enabled, t
 
 | Feature key | Tooltip label | Description |
 | :--- | :--- | :--- |
-| `'rewrite'` | Reformuler | Rewrite selected text in a different style |
-| `'translate'` | Traduire | Translate selected text inline |
-| `'grammar'` | Corriger la grammaire | Fix grammar and spelling mistakes |
-| `'generate'` | Generate content | Generate new content from a prompt (with streaming) |
+| `'rewrite'` | Reformulate | Rewrite selected text in a different style |
+| `'translate'` | Translate | Translate selected text into another language |
+| `'grammar'` | Correct grammar | Fix grammar and spelling mistakes |
+| `'generate'` | Generate content | Generate new content from a prompt |
 | `'summarize'` | Summarize | Summarize selected text or the full document |
 | `'toc'` | Generate TOC | Generate a table of contents from headings |
-| `'synonym'` | Find synonym | Suggest synonyms for selected text |
+| `'synonym'` | Find synonym | Suggest synonyms for the selected word |
+
+::: info How results are inserted
+Except for the TOC (which inserts a non-editable block at the top of the document) and synonyms (a popup), every feature first shows a **review modal** with the generated result:
+
+- **Apply** (`Ctrl`/`Cmd` + `Enter`) inserts the text into the editor.
+- **Regenerate** asks the provider again.
+- **Cancel** / `Escape` / clicking outside the modal discards the result and leaves the document untouched.
+
+The loading overlay is displayed while the provider works. Providers are not streaming: the full result is returned at once, so the text appears only after **Apply**.
+:::
+
+::: tip Whole-word selection
+For `rewrite`, `translate`, `grammar`, `summarize` and `synonym`, a partial selection is automatically expanded to the surrounding word, so selecting `cat` inside `concatenate` still acts on the whole word.
+:::
 
 ### UI language
 
@@ -174,46 +190,104 @@ Available label keys:
 | `featureGenerate` | Generate content | Feature menu label |
 | `featureSummarize` | Summarize | Feature menu label |
 | `featureToc` | Generate TOC | Feature menu label |
+| `featureSynonym` | Find synonym | Feature menu label |
 | `descRewrite` | Rewrite selected text in a different style | Feature menu description |
 | `descTranslate` | Translate to another language | Feature menu description |
 | `descGrammar` | Fix spelling and grammar mistakes | Feature menu description |
 | `descGenerate` | Generate text with AI | Feature menu description |
 | `descSummarize` | Summarize the content | Feature menu description |
 | `descToc` | Create a table of contents | Feature menu description |
-| `tocNoHeadings` | No headings up to H{depth} found. Add headings or increase the TOC depth. | Notice shown when no eligible headings are available |
-| `summarizeNoContent` | No text to summarize. Add content or select a passage. | Notice shown when there is no content to summarize |
-| `selectionRequired` | Select text in the editor to use this feature. | Notice shown when a feature requires a text selection |
+| `descSynonym` | Find synonyms for the selected word | Feature menu description |
+| `panelTitle` | AI Assistant | Panel header title and panel `aria-label` |
+| `groupEdit` | Edit | Panel group heading (rewrite, translate, grammar, synonym) |
+| `groupCreate` | Create | Panel group heading (generate) |
+| `groupAnalyze` | Analyze | Panel group heading (summarize, toc) |
+| `rewriteStyleTitle` | Rewriting style | Rewrite style sub-menu title |
+| `rewriteFormal` | Formal | Rewrite style label |
+| `rewriteFormalDesc` | Professional and academic tone | Rewrite style description |
+| `rewriteCasual` | Casual | Rewrite style label |
+| `rewriteCasualDesc` | Natural and relaxed tone | Rewrite style description |
+| `rewriteConcise` | More concise | Rewrite style label |
+| `rewriteConciseDesc` | Get straight to the point | Rewrite style description |
+| `rewriteExpanded` | More detailed | Rewrite style label |
+| `rewriteExpandedDesc` | Add details and nuances | Rewrite style description |
+| `rewriteStyleLabel` | `Style: {style}` | Review modal description (supports the `{style}` placeholder) |
+| `translateTargetTitle` | Target language | Translation sub-menu title |
+| `grammarDescription` | Text corrected automatically | Grammar review modal description |
 | `grammarNoContent` | There is no text to check. Add content or select a passage. | Notice shown when the grammar checker has no input |
 | `grammarNoIssues` | No grammar issues were found. | Notice shown when text needs no grammar correction |
+| `generateTitle` | Generate content | Generate feature label inside the panel |
+| `generateDesc` | Describe what you want to generate, then press Generate. | Generate prompt modal description |
 | `generatePromptRequired` | Enter a prompt before generating content. | Notice shown when the generation prompt is empty |
+| `generatePlaceholder` | Example: Write a paragraph about the benefits of remote work... | Generate prompt textarea placeholder |
+| `generateModalTitle` | Generate content | Generate prompt modal title |
+| `generateResultTitle` | Generated content | Review modal title |
+| `generateResultDesc` | Generation result | Review modal description |
+| `summarizeTitle` | Summary | Summarize feature label inside the panel |
+| `summarizeFormatTitle` | Summary format | Summary format sub-menu title |
+| `summarizeParagraph` | Paragraph | Summary format label |
+| `summarizeParagraphDesc` | Written summary (selection or full document) | Summary format description |
+| `summarizeBullets` | Key points | Summary format label |
+| `summarizeBulletsDesc` | Main ideas (selection or full document) | Summary format description |
+| `summarizeResultTitle` | Summary | Review modal title |
+| `summarizeResultBullets` | Key points | Review modal description (bullets format) |
+| `summarizeResultParagraph` | Paragraph summary | Review modal description (paragraph format) |
+| `summarizePrefix` | `\n\nSummary:\n` | Text inserted before the summary in the editor |
+| `summarizeNoContent` | No text to summarize. Add content or select a passage. | Notice shown when there is no content to summarize |
+| `synonymTitle` | Synonyms | Synonym popup title |
+| `synonymNoResults` | No synonyms found | Notice shown when the provider returns no synonym |
+| `synonymClickToReplace` | Click to replace | Synonym popup hint |
 | `synonymWordRequired` | Select a word to find synonyms. | Notice shown when the selection contains no word |
+| `tocNoHeadings` | No headings up to H{depth} found. Add headings or increase the TOC depth. | Notice shown when no eligible headings are available (supports `{depth}`) |
+| `selectionRequired` | Select text in the editor to use this feature. | Notice shown when a feature requires a text selection |
 | `btnApply` | Apply | Review modal apply button |
 | `btnCancel` | Cancel | Cancel button |
 | `btnClose` | Close | Close button |
 | `btnGenerate` | Generate | Generate modal submit button |
 | `btnRegenerate` | Regenerate | Review modal regenerate button |
-| `panelTitle` | AI Assistant | Panel header title (also used for the toolbar button label) |
-| `groupEdit` | Edit | Panel group heading |
-| `groupCreate` | Create | Panel group heading |
-| `groupAnalyze` | Analyze | Panel group heading |
 | `generating` | Generating | Loading overlay text |
 | `loadingModel` | Loading model... | Download progress text |
 | `preparing` | Preparing... | Post-download text |
 
 ::: tip
-The `rewriteStyleLabel` key supports a `{style}` placeholder: `'Style: {style}'` (en) / `'Style : {style}'` (fr).
+Two keys support placeholders: `rewriteStyleLabel` receives `{style}` (`'Style: {style}'` in English, `'Style : {style}'` in French) and `tocNoHeadings` receives `{depth}`.
 :::
 
 # Providers configuration
 
 ## API provider configuration
 
-### Routing
+With `provider: 'api'` the module never calls the LLM from the browser: it POSTs to a backend controller (`/_ux/quill/ai-assistant`) which forwards the prompt to an OpenAI-compatible API. Three setup steps are required.
 
-The AI Assistant backend controller is registered as a service automatically, but its route needs to be imported in your Symfony application. Create a file `config/routes/ux_quill.yaml` (or add to an existing one) with the following content:
+### 1. Install the HTTP client
 
+The backend client relies on `symfony/http-client`, declared as an optional dependency:
 
-When using `provider: 'api'`, the module sends requests to a backend PHP controller (`/_ux/quill/ai-assistant`), which forwards them to an OpenAI-compatible API. Configure the connection via environment variables:
+```bash
+composer require symfony/http-client
+```
+
+If the package is missing, the endpoint still exists but returns an explicit error (`The AI Assistant API provider requires symfony/http-client…`) instead of a result.
+
+### 2. Import the route
+
+The controller is registered as a service automatically, but its route needs to be imported in your Symfony application. Create a file `config/routes/ux_quill.yaml` (or add the entry to an existing routing file):
+
+```yaml
+# config/routes/ux_quill.yaml
+ux_quill_ai_assistant:
+    resource: '@QuillJsBundle/Resources/config/routes/ai_assistant.xml'
+```
+
+This imports the `POST /_ux/quill/ai-assistant` route called by the JavaScript `ApiProvider` for every feature that needs a model (`rewrite`, `translate`, `grammar`, `generate`, `summarize`, `synonym`). The `toc` feature runs locally and never hits the backend.
+
+::: tip Sub-directory deployments
+The endpoint sent to the browser is resolved server-side from the current request base path, so an application served from `https://example.com/app/` posts to `/app/_ux/quill/ai-assistant` without configuration. Use the `endpoint` option only if you mount the route under a different path.
+:::
+
+### 3. Configure the environment variables
+
+The connection is configured server-side:
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
@@ -224,6 +298,16 @@ When using `provider: 'api'`, the module sends requests to a backend PHP control
 | `QUILL_AI_TEMPERATURE` | Generation temperature | `0.7` |
 | `QUILL_AI_TIMEOUT` | HTTP timeout in seconds | `120` |
 | `QUILL_AI_MAX_TEXT_CHARS` | Maximum characters accepted per request | `8000` |
+
+### Request validation
+
+The endpoint is fully server-driven. Every request is validated and rejected with `HTTP 400` and a JSON `{"error": "..."}` body when:
+
+- `feature` is missing or not one of `rewrite`, `translate`, `grammar`, `generate`, `summarize`, `synonym` (`toc` is local);
+- `text` is missing, empty, or longer than `QUILL_AI_MAX_TEXT_CHARS` characters;
+- the payload contains one of the server-managed keys: `options`, `api_url`, `model`, `max_tokens`, `temperature`, `timeout`, `reasoning`.
+
+Upstream failures are logged (when a `logger` service is available) and returned to the browser as a sanitized message, so the raw provider response is never exposed.
 
 > **Security note:** the endpoint is public by default. Protect it in your application — restrict it with `access_control` (e.g. `ROLE_ADMIN`) and consider Symfony's rate limiter to avoid abusive usage of your API quota:
 
@@ -250,42 +334,6 @@ Then enforce it with a `kernel.request` event subscriber (or any throttling solu
 > **Security note:** API keys are never exposed to the frontend. If `apiKey` or `api_key` is set in the module options, the PHP DTO throws an `InvalidArgumentException`. Always use environment variables.
 
 > **Unauthenticated endpoints:** When `QUILL_AI_API_KEY` is not set, the controller sends no `Authorization` header. This works with local endpoints like Ollama and LLM Studio.
-
-::: warning
-You need to configure the route in order to use `api` providers.
-:::
-
-```yaml
-# config/routes/ux_quill.yaml
-ux_quill_ai_assistant:
-    resource: '@QuillJsBundle/Resources/config/routes/ai_assistant.xml'
-```
-
-This imports the route `/_ux/quill/ai-assistant` (POST) which the JavaScript `ApiProvider` calls for all AI features.
-
-### Global model for local providers
-
-Local providers load a **single model** shared by all features. Configure it with the `model` option:
-
-```php
-// wllama — HUGGINGFACE_REPO/FILENAME.gguf
-new AiAssistantModule(options: [
-    'provider' => 'wllama',
-    'features' => ['rewrite', 'translate', 'generate'],
-    'model' => 'Qwen/Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf',
-]),
-
-// transformers — HuggingFace ONNX model id
-new AiAssistantModule(options: [
-    'provider' => 'transformers',
-    'features' => ['rewrite', 'translate', 'summarize'],
-    'model' => 'Xenova/LaMini-Flan-T5-783M',
-]),
-```
-
-Precedence: `model` option → provider defaults (per-feature for transformers). The chosen transformers model must remain compatible with the pipeline tasks (`text2text-generation`, `summarization`, `text-generation`).
-
-The API provider uses the single model configured by `QUILL_AI_MODEL`; model overrides from the frontend are not accepted.
 
 ### Full example with API provider
 
@@ -321,6 +369,32 @@ $builder->add('content', QuillType::class, [
 ]);
 ```
 
+## Global model for local providers
+
+Local providers (`wllama` and `transformers`) load a **single model** shared by all features. Configure it with the `model` option:
+
+```php
+// wllama — HUGGINGFACE_REPO/FILENAME.gguf
+new AiAssistantModule(options: [
+    'provider' => 'wllama',
+    'features' => ['rewrite', 'translate', 'generate'],
+    'model' => 'Qwen/Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf',
+]),
+
+// transformers — HuggingFace ONNX model id
+new AiAssistantModule(options: [
+    'provider' => 'transformers',
+    'features' => ['rewrite', 'translate', 'summarize'],
+    'model' => 'Xenova/LaMini-Flan-T5-783M',
+]),
+```
+
+Precedence: `model` option → provider defaults (per-feature for transformers). The chosen transformers model must remain compatible with the pipeline tasks (`text2text-generation`, `summarization`, `text-generation`).
+
+The API provider ignores this option: it uses the single model configured by `QUILL_AI_MODEL`, and model overrides from the frontend are not accepted.
+
+The `temperature` option only applies to local providers as well — the API provider uses `QUILL_AI_TEMPERATURE`.
+
 ## Wllama provider configuration
 
 Provider `wllama` runs GGUF models entirely in-browser using [@wllama/wllama](https://github.com/ngxson/wllama) (llama.cpp compiled to WebAssembly).
@@ -332,14 +406,15 @@ It works in all modern browsers without WebGPU.
 There is a problem with the `package.json` of the `@wllama/wllama` vendor package (its `main` field points to the wrong file), so AssetMapper cannot register it automatically. You must require it with the explicit ESM path.
 :::
 
-The package is loaded lazily on first feature use. If it is not installed, the provider loads it from the jsdelivr CDN and prints a console warning. This fallback is convenient for development but is **not recommended in production** — install it explicitly so the library and its WASM binary are self-hosted:
+The package is loaded lazily on first feature use. If it is not installed, the provider loads it from the jsdelivr CDN and prints a console warning. This fallback is convenient for development but is **not recommended in production** — install it explicitly so the JS module is served by your own assets (the WASM binary itself is always fetched from the pinned jsdelivr URL, which keeps it in sync with the JS version):
 
 ```bash
 # With npm/yarn (Webpack Encore)
-yarn add @wllama/wllama
+yarn add @wllama/wllama@^3.6.0
 
-# With Symfony importmap (use the explicit ESM path)
-bin/console importmap:require @wllama/wllama/esm/index.js
+# With Symfony importmap (use the explicit ESM path and alias it,
+# because the package "main" field points to the wrong file)
+bin/console importmap:require "@wllama/wllama/esm/index.js=@wllama/wllama"
 ```
 
 ::: warning Vite users
@@ -368,7 +443,7 @@ export default {
 
 1. On first feature use, the provider downloads the GGUF model from HuggingFace (default: `Qwen/Qwen2.5-0.5B-Instruct-GGUF`, q4_k_m — ~350 MB).
 2. Download progress is shown in the loading overlay.
-3. All 7 features use `createChatCompletion()` with system/user messages.
+3. Every feature that needs a model (`rewrite`, `translate`, `grammar`, `generate`, `summarize`, `synonym`) uses `createChatCompletion()` with system/user messages. The `toc` feature never loads the model — it works on the DOM only.
 
 ::: info Troubleshooting
 If you ever see `RangeError: Offset is outside the bounds of the DataView`, the GGUF file was truncated (interrupted or flaky download). The provider recovers automatically: it purges the affected cache entries, retries with a fresh download, and wipes the browser model storage as a last resort. An inference crash also resets the model, which is reloaded cleanly on the next action. If the error keeps coming back, your network probably truncates large transfers — clear site data for the origin and retry on a more stable connection.
@@ -449,12 +524,11 @@ Model quality matters a lot for **grammar correction**. The default `Qwen2.5-0.5
 
 | Model | Repo / File pattern | Size (Q4) | RAM | Quality | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Qwen2.5-0.5B-Instruct** | `Qwen/Qwen2.5-0.5B-Instruct-GGUF` | ~350 MB | 512 MB | ★★☆☆☆ | default |
-| **Qwen2.5-1.5B-Instruct** | `Qwen/Qwen2.5-1.5B-Instruct-GGUF` | ~350 MB | 512 MB | ★★★★☆ | Best quality/size ratio, recommended |
+| **Qwen2.5-0.5B-Instruct** | `Qwen/Qwen2.5-0.5B-Instruct-GGUF` | ~350 MB | 512 MB | ★★☆☆☆ | default — fast, weaker on non-English grammar |
 | **SmolLM2-360M-Instruct** | `HuggingFaceTB/SmolLM2-360M-Instruct-GGUF` | ~250 MB | 384 MB | ★★★☆☆ | Very lightweight, good for simple translations |
-| **TinyLlama-1.1B-Chat** | `TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF` | ~700 MB | 1 GB | ★★★★☆ | Good general-purpose model |
 | **Llama-3.2-1B-Instruct** | `bartowski/Llama-3.2-1B-Instruct-GGUF` | ~700 MB | 1 GB | ★★★★☆ | Excellent instruction following |
-| **Qwen2.5-1.5B-Instruct** | `Qwen/Qwen2.5-1.5B-Instruct-GGUF` | ~900 MB | 1.5 GB | ★★★★★ | Best quality under 2 GB |
+| **TinyLlama-1.1B-Chat** | `TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF` | ~700 MB | 1 GB | ★★★★☆ | Good general-purpose model |
+| **Qwen2.5-1.5B-Instruct** | `Qwen/Qwen2.5-1.5B-Instruct-GGUF` | ~900 MB | 1.5 GB | ★★★★★ | Best quality/size ratio — recommended |
 | **SmolLM2-1.7B-Instruct** | `HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF` | ~1 GB | 1.5 GB | ★★★★☆ | Good mid-range option |
 | **Gemma-2-2B-it** | `bartowski/Gemma-2-2B-it-GGUF` | ~1.3 GB | 2 GB | ★★★★★ | Best quality, heavier |
 | **Phi-3-mini-4k-instruct** | `bartowski/Phi-3-mini-4k-instruct-GGUF` | ~2 GB | 3 GB | ★★★★★ | Powerful but needs more RAM |
@@ -547,38 +621,41 @@ For most use cases, the `api` provider (recommended) or `wllama` provider will g
 
 ---
 
-# Available features
+# Features in detail
 
 ## Rewrite
 
 The Rewrite feature reformulates the selected text in a different style. It is useful for adjusting the tone of a paragraph without changing its meaning.
 
 **How it works:**
-1. Select the text to reformulate.
-2. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg> in the toolbar.
+1. Select the text to reformulate (a partial selection is expanded to the whole word).
+2. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg> in the toolbar, or press `Ctrl + Space`.
 3. Choose **Reformulate**.
 4. Select the desired style from the sub-menu.
+5. The loading overlay is shown while the provider works, then a **review modal** displays the original text next to the rewritten text.
+6. Click **Apply** to replace the selection, **Regenerate** to ask for another rewrite, or **Cancel**/`Escape` to keep the original text.
 
 ### Available styles
 
-| Style | Effect |
-| :--- | :--- |
-| **Formal** | Professional, academic tone |
-| **Casual** | Casual, conversational tone |
-| **More concise** | Shorter, more direct phrasing |
-| **More detailed** | Expanded, more detailed phrasing |
+| Style | Label key | Effect |
+| :--- | :--- | :--- |
+| **Formal** | `rewriteFormal` | Professional, academic tone |
+| **Casual** | `rewriteCasual` | Casual, conversational tone |
+| **More concise** | `rewriteConcise` | Shorter, more direct phrasing |
+| **More detailed** | `rewriteExpanded` | Expanded, more detailed phrasing |
 
 ---
 
 ## Translate
 
-The Translate feature translates the selected text into a target language. The original text is replaced by the translation.
+The Translate feature translates the selected text into a target language. The translation replaces the selection once applied.
 
 **How it works:**
-1. Select the text to translate.
+1. Select the text to translate (a partial selection is expanded to the whole word).
 2. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>.
 3. Choose **Translate**.
-4. Select the target language from the list.
+4. Select the target language from the sub-menu.
+5. Review the translation in the modal, then **Apply** to replace the selected text, **Regenerate**, or **Cancel**.
 
 ### Available languages
 
@@ -604,7 +681,7 @@ The Translate feature translates the selected text into a target language. The o
 | Sub-option | Type | Description | Default |
 | :--- | :--- | :--- | :--- |
 | **target_languages** | `array` | Language codes displayed in the translator picker | `['fr', 'en', 'es', 'de', 'it', 'pt']` |
-| **default_language** | `string` | Pre-selected language code | `'en'` |
+| **default_language** | `string` | Pre-selected language code. Ignored if it is not listed in `target_languages`. | `'en'` |
 
 **Usage example:**
 
@@ -622,13 +699,17 @@ new AiAssistantModule(options: [
 
 ## Grammar
 
-The Grammar feature analyzes the text and automatically corrects grammar and spelling mistakes. It works on the selected text, or on the entire document if no text is selected.
+The Grammar feature analyzes the text and corrects grammar and spelling mistakes. It works on the selected text, or on the entire document if no text is selected.
 
 **How it works:**
 1. (Optional) Select a specific passage, or leave empty to check the full document.
 2. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>.
 3. Choose **Correct grammar**.
-4. Corrections are applied automatically inline.
+4. The corrected text appears in the review modal (original vs. corrected). Click **Apply** to write it back, **Regenerate** to run the correction again, or **Cancel** to leave the text untouched.
+
+Nothing is modified automatically: the document only changes after **Apply**.
+
+When the provider finds no mistake (`grammarNoIssues`) or there is no text at all (`grammarNoContent`), an informational notice is displayed instead of the modal.
 
 ---
 
@@ -639,16 +720,21 @@ The Generate feature creates new content from a text prompt. It is useful for wr
 **How it works:**
 1. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>.
 2. Choose **Generate content**.
-3. A modal dialog opens. Type your prompt (e.g., "Write an introduction about AI in healthcare").
-4. Press **Generate** (or `Ctrl`/`Cmd` + `Enter`).
-5. The generated text streams into the editor at the cursor position. Press `Escape` to close the modal without generating.
+3. A prompt modal opens. Type your prompt (e.g., "Write an introduction about AI in healthcare").
+4. Press **Generate** (or `Ctrl`/`Cmd` + `Enter`). Press `Escape` to close the prompt without generating.
+5. While the provider works, a loading overlay replaces the editor content area.
+6. The result is displayed in a review modal. **Apply** inserts it at the cursor position (or at the end of the document when there is no cursor), **Regenerate** runs the prompt again, **Cancel** discards it.
 
-### Keyboard shortcuts (modal)
+The generated text is inserted as a single block followed by a line break. Providers are not streaming: nothing is written into the editor until **Apply** is pressed.
+
+### Keyboard shortcuts (prompt modal)
 
 | Key | Action |
 | :--- | :--- |
 | `Ctrl`/`Cmd` + `Enter` | Generate |
 | `Escape` | Cancel |
+
+In the review modal, `Ctrl`/`Cmd` + `Enter` applies the result and `Escape` cancels it.
 
 ---
 
@@ -661,9 +747,10 @@ The Summarize feature condenses your content into a shorter version. By default 
 2. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>.
 3. Choose **Summarize**.
 4. Select the output format:
-   - **Paragraphe** — a flowing paragraph summary.
-   - **Key points** — bullet-point list of main ideas.
-5. The summary is inserted after the selection, or at the end of the document if nothing was selected.
+   - **Paragraph** (`summarizeParagraph`) — a flowing paragraph summary.
+   - **Key points** (`summarizeBullets`) — a bullet-point list of the main ideas.
+5. Review the summary in the modal, then **Apply**, **Regenerate** or **Cancel**.
+6. On apply, the summary is inserted after the selection, or at the end of the document if nothing was selected. The `summarizePrefix` label (``"\n\nSummary:\n"`` in English) is prepended to the inserted text.
 
 If the document or selected passage is empty, an informational notice explains that text is needed to create a summary.
 
@@ -671,16 +758,16 @@ If the document or selected passage is empty, an informational notice explains t
 
 ## Table of contents
 
-The Table of Contents feature scans the editor's headings (`<h1>` through `<h6>`) and generates a bullet-point list of all headings, respecting the heading hierarchy. The list is inserted at the beginning of the document.
+The Table of Contents feature scans the editor's headings (`<h1>` through `<h6>`) and inserts a non-editable table of contents block at the top of the document. The block is an ordered list (`<ol>`) whose items link to the headings: each heading automatically receives a generated `id` so the anchors work.
 
 **How it works:**
 1. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>.
 2. Choose **Generate TOC**.
-3. A bullet-point list of all headings (respecting the configured depth) is inserted at position `0`.
+3. The TOC block is inserted at position `0`. Running the feature again replaces the existing TOC block instead of creating a second one.
 
-**Note:** This feature works purely on DOM extraction — no model is downloaded. If there are no headings within the configured depth, nothing is inserted and the user sees a notice explaining how to fix it.
+**Note:** This feature works purely on DOM extraction — no model is downloaded and no review modal is shown. If there are no headings within the configured depth, nothing is inserted and the user sees a notice explaining how to fix it (`tocNoHeadings`, which receives the `{depth}` placeholder).
 
-### options
+### TOC options
 
 | Sub-option | Type | Description | Default |
 | :--- | :--- | :--- | :--- |
@@ -699,7 +786,15 @@ new AiAssistantModule(options: [
 
 ## Synonyms
 
-The Synonym feature suggests alternatives for the selected word. The number of suggestions can be configured with the `synonym.count` option.
+The Synonym feature suggests alternatives for the selected word. It opens a popup anchored to the word instead of a review modal: clicking a suggestion replaces the word immediately.
+
+**How it works:**
+1. Select a word (the selection is expanded to the surrounding word, punctuation excluded).
+2. Click the AI Assistant button <svg viewBox="0 0 18 18" width="14" height="14"><path d="M9 2 L11 7 L16 7 L12 10.5 L13.5 16 L9 12.5 L4.5 16 L6 10.5 L2 7 L7 7 Z" fill="currentColor"/></svg>, or press `Ctrl + Space`.
+3. Choose **Find synonym**.
+4. The popup lists the suggestions returned by the provider. Click one to replace the selected word, or press `Escape`/click outside to close it without modifying the text.
+
+Notices: `synonymWordRequired` when the selection contains no word, `synonymNoResults` when the provider returns no alternative.
 
 ### Synonym options
 

@@ -56,6 +56,7 @@ class QuillJsExtension extends Extension implements PrependExtensionInterface
 
         $typeDefinition = new Definition(QuillType::class);
         $typeDefinition->setArgument('$configBuilder', new Reference('quill_js.config_builder'));
+        $typeDefinition->setArgument('$requestStack', new Reference('request_stack', ContainerBuilder::IGNORE_ON_INVALID_REFERENCE));
         $typeDefinition->addTag('form.type');
         $typeDefinition->setPublic(false);
         $container->setDefinition('form.ux-quill-js', $typeDefinition);
@@ -87,15 +88,24 @@ class QuillJsExtension extends Extension implements PrependExtensionInterface
             ;
         }
 
-        // Register the AI Assistant config DTO from environment variables
+        // Register the AI Assistant config DTO from environment variables.
+        // The numeric defaults must be container parameters: the "default" env
+        // processor expects a parameter name and returns null otherwise, which
+        // the int/float processors would cast to 0 (and a maxTextChars of 0
+        // rejects every request).
+        $container->setParameter('quill_ai.default_max_tokens', 4096);
+        $container->setParameter('quill_ai.default_temperature', 0.7);
+        $container->setParameter('quill_ai.default_timeout', 120);
+        $container->setParameter('quill_ai.default_max_text_chars', AiAssistantConfig::DEFAULT_MAX_TEXT_CHARS);
+
         $container->setDefinition(AiAssistantConfig::class, (new Definition(AiAssistantConfig::class))
             ->setArgument('$apiKey', '%env(default::QUILL_AI_API_KEY)%')
             ->setArgument('$apiUrl', '%env(default::QUILL_AI_API_URL)%')
             ->setArgument('$model', '%env(default::QUILL_AI_MODEL)%')
-            ->setArgument('$maxTokens', '%env(int:default::QUILL_AI_MAX_TOKENS)%')
-            ->setArgument('$temperature', '%env(float:default::QUILL_AI_TEMPERATURE)%')
-            ->setArgument('$timeout', '%env(int:default::QUILL_AI_TIMEOUT)%')
-            ->setArgument('$maxTextChars', '%env(int:default::QUILL_AI_MAX_TEXT_CHARS)%')
+            ->setArgument('$maxTokens', '%env(int:default:quill_ai.default_max_tokens:QUILL_AI_MAX_TOKENS)%')
+            ->setArgument('$temperature', '%env(float:default:quill_ai.default_temperature:QUILL_AI_TEMPERATURE)%')
+            ->setArgument('$timeout', '%env(int:default:quill_ai.default_timeout:QUILL_AI_TIMEOUT)%')
+            ->setArgument('$maxTextChars', '%env(int:default:quill_ai.default_max_text_chars:QUILL_AI_MAX_TEXT_CHARS)%')
         );
 
         // Register the prompt builder (pure PHP, always available).

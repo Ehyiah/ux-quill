@@ -23,9 +23,10 @@ export class AiManager {
     this.labels = { ...baseLabels, ...options.labels };
 
     switch (options.provider) {
-        case 'api':
-          this.provider = new ApiProvider({
+      case 'api':
+        this.provider = new ApiProvider({
           debug: options.debug,
+          endpoint: options.endpoint,
         });
         break;
       case 'wllama':

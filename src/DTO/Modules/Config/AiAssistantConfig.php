@@ -24,9 +24,11 @@ final class AiAssistantConfig
     ) {
         $this->apiUrl = $apiUrl ?? 'https://api.openai.com/v1/chat/completions';
         $this->model = $model ?? 'gpt-4o-mini';
-        $this->maxTokens = $maxTokens ?? 4096;
-        $this->temperature = $temperature ?? 0.7;
-        $this->timeout = $timeout ?? 120;
-        $this->maxTextChars = $maxTextChars ?? self::DEFAULT_MAX_TEXT_CHARS;
+        // Defensive clamps: an env misconfiguration must never disable the
+        // endpoint (a maxTextChars of 0 rejects every request).
+        $this->maxTokens = null !== $maxTokens && $maxTokens > 0 ? $maxTokens : 4096;
+        $this->temperature = null !== $temperature && $temperature >= 0.0 ? $temperature : 0.7;
+        $this->timeout = null !== $timeout && $timeout > 0 ? $timeout : 120;
+        $this->maxTextChars = null !== $maxTextChars && $maxTextChars > 0 ? $maxTextChars : self::DEFAULT_MAX_TEXT_CHARS;
     }
 }

@@ -11,7 +11,9 @@ export class ApiProvider extends BaseAiProvider {
     this.requiresApiKey = false;
     this.supportedFeatures = ['rewrite', 'translate', 'grammar', 'generate', 'summarize', 'toc', 'synonym'];
     this.options = void 0;
+    this.endpoint = void 0;
     this.options = options;
+    this.endpoint = options.endpoint || API_ENDPOINT;
   }
   isAvailable() {
     return true;
@@ -30,7 +32,7 @@ export class ApiProvider extends BaseAiProvider {
       }, extra));
     }
     const start = performance.now();
-    const response = await fetch(API_ENDPOINT, {
+    const response = await fetch(this.endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
